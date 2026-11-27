@@ -30,10 +30,43 @@ OpenAL:       uFMOD_OALPlaySong + 上面除 PlaySong 外的 8 个通用导出
 依赖：Visual Studio 2022（`ml64.exe`、`link.exe`）、Windows 10 SDK 的 x64 导入库。
 
 ```bat
-build.bat          :: 生成 DLL、导入库和静态库
+build.bat          :: MASM 版本：生成 DLL、导入库和静态库
+build_nasm.bat     :: NASM 版本：输出到 dist\nasm（需要 nasm.exe，见下）
 build_tests.bat    :: 生成 test\*.exe（需要 cl.exe、rc.exe）
-run_tests.bat      :: 跑一遍功能测试（会实际播放 mini.xm）
+run_tests.bat      :: 跑一遍 MASM 版本功能测试（会实际播放 mini.xm）
+run_tests_nasm.bat :: 跑一遍 NASM 版本功能测试
 ```
+
+### NASM 构建
+
+`build_nasm.bat` 用 NASM（`-f win64`）生成 COFF 对象，再用 `link.exe` 链接，
+产物在 `dist\nasm\`：
+
+```
+dist\nasm\ufmod64.dll / dsufmod64.dll / oalufmod64.dll
+dist\nasm\*.lib         导入库 + 静态库
+dist\nasm\*.obj         原始 NASM COFF 对象
+```
+
+NASM 不在 PATH 时，用环境变量指定：
+
+```bat
+set UF_NASM=C:\path\to\nasm.exe
+build_nasm.bat
+run_tests_nasm.bat
+```
+
+NASM 版的公共源码由 `tools\masm2nasm.py` 从 MASM 源自动转换
+（`IF/ENDIF` → `%if/%endif`、`PUBLIC` → `global`、去掉 `PTR`、`st(0)` → `st0`），
+生成结果已提交在 `src\nasm\`，因此没有 Python 也能构建。修改 `src\*.inc` /
+`ufmod64.asm` 后，建议运行一次：
+
+```bat
+python tools\masm2nasm.py --out src\nasm\core64_nasm.inc src\core_mixer64.inc src\core_loader64.inc src\core_note64.inc src\core_eff64.inc
+python tools\masm2nasm.py --out src\nasm\ufmod64_nasm.inc src\ufmod64.asm
+```
+
+本项目用 NASM 2.16.03 验证。
 
 > **中文路径说明**：`ml64.exe` 在某些系统上无法打开非 ASCII 路径。`build.bat`
 > 会自动把源码复制到 `%TEMP%\ufmod-x64-build`（ASCII 路径）里汇编/链接，再把
