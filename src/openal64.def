@@ -1,0 +1,12 @@
+LIBRARY openal32
+EXPORTS
+alBufferData
+alDeleteBuffers
+alGenBuffers
+alGetError
+alGetSourcei
+alSourcei
+alSourcePlay
+alSourceQueueBuffers
+alSourceStop
+alSourceUnqueueBuffers

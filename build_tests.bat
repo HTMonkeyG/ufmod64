@@ -29,6 +29,10 @@ if not exist "%ROOT%dsufmod64_static.lib" (
     echo [error] dsufmod64_static.lib not found. Run build.bat first.
     exit /b 1
 )
+if not exist "%ROOT%oalufmod64_static.lib" (
+    echo [error] oalufmod64_static.lib not found. Run build.bat first.
+    exit /b 1
+)
 
 if exist "%BUILD%" rmdir /s /q "%BUILD%"
 mkdir "%BUILD%" >nul
@@ -37,22 +41,26 @@ copy /y "%T%\*.rc" "%BUILD%\" >nul
 copy /y "%T%\mini.xm" "%BUILD%\" >nul
 copy /y "%ROOT%ufmod64_static.lib"   "%BUILD%\" >nul
 copy /y "%ROOT%dsufmod64_static.lib" "%BUILD%\" >nul
+copy /y "%ROOT%oalufmod64_static.lib" "%BUILD%\" >nul
+copy /y "%ROOT%openal64.lib"         "%BUILD%\" >nul
 
 pushd "%BUILD%"
-echo [1/7] play64.exe
+echo [1/8] play64.exe
 cl /nologo /O2 play64.c /Fe:play64.exe || goto :fail
-echo [2/7] playds64.exe
+echo [2/8] playds64.exe
 cl /nologo /O2 playds64.c /Fe:playds64.exe dsound.lib ole32.lib user32.lib || goto :fail
-echo [3/7] playres64.exe
+echo [3/8] playres64.exe
 rc /nologo /fo res.res res.rc || goto :fail
 cl /nologo /O2 playres64.c res.res /Fe:playres64.exe || goto :fail
-echo [4/7] noloop64.exe
+echo [4/8] noloop64.exe
 cl /nologo /O2 noloop64.c /Fe:noloop64.exe || goto :fail
-echo [5/7] ufmodplay.exe (dynamic)
+echo [5/8] playoal64.exe (dynamic OpenAL)
+cl /nologo /O2 playoal64.c /Fe:playoal64.exe || goto :fail
+echo [6/8] ufmodplay.exe (dynamic)
 cl /nologo /O2 ufmodplay.c /Fe:ufmodplay.exe dsound.lib ole32.lib user32.lib || goto :fail
-echo [6/7] ufmodplay_static.exe (WINMM static library)
+echo [7/8] ufmodplay_static.exe (WINMM static library)
 cl /nologo /O2 /DUFMOD_STATIC ufmodplay.c /Fe:ufmodplay_static.exe ufmod64_static.lib winmm.lib || goto :fail
-echo [7/7] ufmodplay_static_ds.exe (DirectSound static library)
+echo [8/8] ufmodplay_static_ds.exe (DirectSound static library)
 cl /nologo /O2 /DUFMOD_STATIC /DUFMOD_DS ufmodplay.c /Fe:ufmodplay_static_ds.exe dsufmod64_static.lib dsound.lib ole32.lib user32.lib || goto :fail
 popd
 
@@ -60,13 +68,16 @@ copy /y "%BUILD%\play64.exe"             "%T%\" >nul
 copy /y "%BUILD%\playds64.exe"           "%T%\" >nul
 copy /y "%BUILD%\playres64.exe"          "%T%\" >nul
 copy /y "%BUILD%\noloop64.exe"           "%T%\" >nul
+copy /y "%BUILD%\playoal64.exe"          "%T%\" >nul
 copy /y "%BUILD%\ufmodplay.exe"          "%T%\" >nul
 copy /y "%BUILD%\ufmodplay_static.exe"   "%T%\" >nul
 copy /y "%BUILD%\ufmodplay_static_ds.exe" "%T%\" >nul
 
 rem make the DLLs available next to the test executables for convenient runs
-if exist "%ROOT%ufmod64.dll"   copy /y "%ROOT%ufmod64.dll"   "%T%\" >nul
-if exist "%ROOT%dsufmod64.dll" copy /y "%ROOT%dsufmod64.dll" "%T%\" >nul
+if exist "%ROOT%ufmod64.dll"    copy /y "%ROOT%ufmod64.dll"    "%T%\" >nul
+if exist "%ROOT%dsufmod64.dll"  copy /y "%ROOT%dsufmod64.dll"  "%T%\" >nul
+if exist "%ROOT%oalufmod64.dll" copy /y "%ROOT%oalufmod64.dll" "%T%\" >nul
+if not exist "%T%\OpenAL32.dll" echo [note] OpenAL32.dll not found in test\; the OpenAL test will be skipped.
 
 echo.
 echo Done: test\ test hosts and players built.

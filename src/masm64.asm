@@ -5,6 +5,7 @@
 ; Build variants:
 ;   ml64 /DWINMM       -> WINMM driver, exports uFMOD_*
 ;   ml64 /DDIRECTSOUND -> DirectSound driver, exports uFMOD_DS*
+;   ml64 /DOPENAL      -> OpenAL driver, exports uFMOD_OAL*
 ;
 ; The port targets Windows x64 (Microsoft x64 calling convention).
 ; Original uFMOD (c) 2005-2008 Asterix and Quantum.
@@ -14,13 +15,18 @@ option casemap:none
 ; ---------------------------------------------------------------- CONFIG
 DRIVER_WINMM       = 0
 DRIVER_DIRECTSOUND = 0
+DRIVER_OPENAL      = 0
 IFDEF WINMM
     DRIVER_WINMM = 1
 ELSE
     IFDEF DIRECTSOUND
         DRIVER_DIRECTSOUND = 1
     ELSE
-        DRIVER_WINMM = 1
+        IFDEF OPENAL
+            DRIVER_OPENAL = 1
+        ELSE
+            DRIVER_WINMM = 1
+        ENDIF
     ENDIF
 ENDIF
 
@@ -79,6 +85,19 @@ IF DRIVER_WINMM
     extern waveOutWrite:PROC
     extern waveOutReset:PROC
     extern waveOutGetPosition:PROC
+ENDIF
+
+IF DRIVER_OPENAL
+    extern alBufferData:PROC
+    extern alDeleteBuffers:PROC
+    extern alGenBuffers:PROC
+    extern alGetError:PROC
+    extern alGetSourcei:PROC
+    extern alSourcei:PROC
+    extern alSourcePlay:PROC
+    extern alSourceQueueBuffers:PROC
+    extern alSourceStop:PROC
+    extern alSourceUnqueueBuffers:PROC
 ENDIF
 
 IF XM_FILE_ON
@@ -181,6 +200,11 @@ IF DRIVER_WINMM
 databuf   dd FSOUND_BufferSize dup(?)
 ALIGN 16
 MixBlock  db uF_WMMBlock_size dup(?)
+ENDIF
+IF DRIVER_OPENAL
+databuf   dd totalblocks dup(?)   ; ALuint buffer names
+oal_bufid dd ?
+oal_value dd ?
 ENDIF
 IF INFO_API_ON
 RealBlock dd ?

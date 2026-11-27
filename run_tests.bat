@@ -26,6 +26,14 @@ echo === DirectSound ======================================================
 .\playds64.exe ..\dsufmod64.dll mini.xm 2 || set "FAIL=1"
 
 echo.
+echo === OpenAL ===========================================================
+if exist OpenAL32.dll (
+    .\playoal64.exe ..\oalufmod64.dll mini.xm 2 || set "FAIL=1"
+) else (
+    echo OpenAL32.dll not found - SKIP
+)
+
+echo.
 echo === XM_NOLOOP ========================================================
 .\noloop64.exe ..\ufmod64.dll mini.xm || set "FAIL=1"
 

@@ -13,6 +13,13 @@ DSVT_Restore            EQU 160
 
 DSERR_BUFFERLOST        EQU 88780096h
 
+; OpenAL constants (AL 1.1)
+AL_FORMAT_STEREO16      EQU 1103h
+AL_BUFFER               EQU 1009h
+AL_SOURCE_STATE         EQU 1010h
+AL_PLAYING              EQU 1012h
+AL_BUFFERS_PROCESSED    EQU 1016h
+
 ; ------------------------------------------------------------------ ALLOC
 ; EAX = bytes; returns RAX = pointer or 0
 alloc:
@@ -240,7 +247,8 @@ lseek_R:
 
 ; ------------------------------------------------------------- PLAY SONG
 EXPORTcc DRIVER_DIRECTSOUND, uFMOD_DSPlaySong
-EXPORTcc DRIVER_WINMM, uFMOD_PlaySong
+EXPORTcc DRIVER_OPENAL,      uFMOD_OALPlaySong
+EXPORTcc DRIVER_WINMM,       uFMOD_PlaySong
 
     push rbp
     mov  rbp, rsp
@@ -259,8 +267,20 @@ EXPORTcc DRIVER_WINMM, uFMOD_PlaySong
 IF DRIVER_DIRECTSOUND
     mov  r15, r9                ; IDirectSoundBuffer
 ENDIF
+IF DRIVER_OPENAL
+    mov  r15, r9                ; OpenAL source name
+ENDIF
 
     call uFMOD_FreeSong
+IF DRIVER_OPENAL
+    ; generate the streaming buffers and bind the caller's source
+    test r15, r15
+    jz   play_fail
+    mov  ecx, totalblocks
+    lea  rdx, databuf
+    call alGenBuffers
+    mov  qword ptr [hWaveOut], r15
+ENDIF
     test r12, r12
     jz   play_fail
 
@@ -377,6 +397,15 @@ ENDIF
     ; prefill all blocks
     xor  edi, edi
 play_prefill:
+IF DRIVER_OPENAL
+    mov  eax, dword ptr [uFMOD_FillBlk]
+    lea  r10, databuf
+    mov  eax, dword ptr [r10 + rax*4]
+    mov  dword ptr [oal_bufid], eax
+    call alGetError
+    test eax, eax
+    jnz  play_fail
+ENDIF
     call uFMOD_SW_Fill
     cmp  dword ptr [uFMOD_FillBlk], edi
     jnz  play_prefill
@@ -419,10 +448,10 @@ ENDIF
     mov  edx, 15                ; THREAD_PRIORITY_TIME_CRITICAL
     call SetThreadPriority
 
-IF DRIVER_DIRECTSOUND
-    mov  eax, 1                 ; positive HRESULT-like success value
-ELSE
+IF DRIVER_WINMM
     lea  rax, hWaveOut          ; documented: HWAVEOUT* on success
+ELSE
+    mov  eax, 1                 ; nonzero success for DS/OAL
 ENDIF
     jmp  play_exit
 
@@ -491,6 +520,17 @@ IF DRIVER_WINMM
     mov  rcx, rdi
     call waveOutClose
 ENDIF
+IF DRIVER_OPENAL
+    mov  ecx, edi
+    call alSourceStop
+    mov  ecx, edi
+    mov  edx, AL_BUFFER
+    xor  r8d, r8d
+    call alSourcei
+    mov  ecx, totalblocks
+    lea  rdx, databuf
+    call alDeleteBuffers
+ENDIF
 free_snd_closed:
     mov  rax, qword ptr [hHeap]
     test rax, rax
@@ -551,13 +591,39 @@ IF DRIVER_WINMM
     shr  esi, FSOUND_Block+2
     and  esi, fragmentsmask
 ENDIF
+IF DRIVER_OPENAL
+    mov  ecx, dword ptr [hWaveOut]
+    mov  edx, AL_SOURCE_STATE
+    lea  r8, oal_value
+    call alGetSourcei
+    cmp  dword ptr [oal_value], AL_PLAYING
+    je   oal_source_playing
+    mov  ecx, dword ptr [hWaveOut]
+    call alSourcePlay
+oal_source_playing:
+    mov  dword ptr [oal_value], 0
+    mov  ecx, dword ptr [hWaveOut]
+    mov  edx, AL_BUFFERS_PROCESSED
+    lea  r8, oal_value
+    call alGetSourcei
+    mov  esi, dword ptr [oal_value]
+ENDIF
 thread_loop_2:
     mov  ecx, 5
     call Sleep
     cmp  dword ptr [SW_Exit], 0
     jne  thread_exit
+IF DRIVER_OPENAL
+    dec  esi
+    js   thread_loop_1
+    mov  ecx, dword ptr [hWaveOut]
+    mov  edx, 1
+    lea  r8, oal_bufid
+    call alSourceUnqueueBuffers
+ELSE
     cmp  dword ptr [uFMOD_FillBlk], esi
     je   thread_loop_1
+ENDIF
 IF INFO_API_ON
     cmp  byte ptr [ufmod_pause_], 0
     jne  thread_realblock_ok
@@ -748,11 +814,16 @@ DS_lock_ok:
     mov  rdi, qword ptr [ds_ptr1]
     shr  ecx, 1
     jz   SW_Fill_Ret
-ELSE
+ENDIF
+IF DRIVER_WINMM
     mov  eax, dword ptr [uFMOD_FillBlk]
     shl  eax, FSOUND_Block+2
     lea  rdi, databuf
     add  rdi, rax
+    mov  ecx, FSOUND_BlockSize*2
+ENDIF
+IF DRIVER_OPENAL
+    mov  rdi, r15                    ; clip straight into MixBuf
     mov  ecx, FSOUND_BlockSize*2
 ENDIF
 
@@ -830,6 +901,19 @@ IF DRIVER_DIRECTSOUND
     mov  rax, qword ptr [rcx]
     call qword ptr [rax + DSVT_Unlock]
 DS_R:
+ENDIF
+IF DRIVER_OPENAL
+    ; upload the mixed block and queue it on the source
+    mov  ecx, dword ptr [oal_bufid]
+    mov  edx, AL_FORMAT_STEREO16
+    lea  r8, MixBuf
+    mov  r9d, FSOUND_BlockSize*4
+    mov  dword ptr [rsp+32], FSOUND_MixRate
+    call alBufferData
+    mov  ecx, dword ptr [hWaveOut]
+    mov  edx, 1
+    lea  r8, oal_bufid
+    call alSourceQueueBuffers
 ENDIF
     mov  eax, dword ptr [uFMOD_FillBlk]
     inc  eax

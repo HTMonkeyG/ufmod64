@@ -1,6 +1,6 @@
 # uFMOD 1.25.2a — x64 汇编移植
 
-把原版 32 位 uFMOD（WinMM / DirectSound，全部 XM 效果）移植到 **Windows x64 + MASM64（ML64）**。
+把原版 32 位 uFMOD（WinMM / DirectSound / OpenAL，全部 XM 效果）移植到 **Windows x64 + MASM64（ML64）**。
 原有的 `ufmodlib/` 32 位源码保持原样，本目录是独立的 x64 版本。
 
 ## 产物
@@ -9,8 +9,9 @@
 | --- | --- |
 | `ufmod64.dll` | WinMM 驱动，导出 `uFMOD_*` |
 | `dsufmod64.dll` | DirectSound 驱动，导出 `uFMOD_DSPlaySong` + 通用 `uFMOD_*` |
-| `ufmod64.lib` / `dsufmod64.lib` | 对应的 x64 导入库（链接 DLL 用） |
-| `ufmod64_static.lib` / `dsufmod64_static.lib` | **静态库**（包含代码，可直接链入 EXE） |
+| `oalufmod64.dll` | OpenAL 驱动，导出 `uFMOD_OALPlaySong` + 通用 `uFMOD_*` |
+| `ufmod64.lib` / `dsufmod64.lib` / `oalufmod64.lib` | 对应的 x64 导入库（链接 DLL 用） |
+| `*_static.lib` | **静态库**（包含代码，可直接链入 EXE） |
 | `src/` | 完整 x64 汇编源码 |
 | `test/` | 测试宿主、通用播放器源码与已编译的 EXE |
 
@@ -21,6 +22,7 @@ WinMM:        uFMOD_PlaySong, uFMOD_Jump2Pattern, uFMOD_Pause, uFMOD_Resume,
               uFMOD_GetTime, uFMOD_GetStats, uFMOD_GetRowOrder, uFMOD_GetTitle,
               uFMOD_SetVolume
 DirectSound:  uFMOD_DSPlaySong + 上面除 PlaySong 外的 8 个通用导出
+OpenAL:       uFMOD_OALPlaySong + 上面除 PlaySong 外的 8 个通用导出
 ```
 
 ## 构建
@@ -59,11 +61,18 @@ void  uFMOD_SetVolume(unsigned vol);
 
 /* DirectSound */
 int   uFMOD_DSPlaySong(void *lpXM, void *param, int fdwSong, void *lpDSBuffer);
+
+/* OpenAL */
+int   uFMOD_OALPlaySong(void *lpXM, void *param, int fdwSong, unsigned source);
 ```
 
 `fdwSong` 取值与原版相同：`XM_RESOURCE=0`、`XM_MEMORY=1`、`XM_FILE=2`、
 `XM_NOLOOP=8`、`XM_SUSPENDED=16`。DirectSound 版本要求调用方传入一个已按
 16-bit 立体声/48 kHz 初始化的 `IDirectSoundBuffer`（缓冲区长 65536 字节）。
+OpenAL 版本要求调用方在有效的 OpenAL context 中创建一个 source 并把它的
+名字（`ALuint`）传进来；uFMOD 会自己生成/回收 16 个 AL buffer。`oalufmod64.dll`
+静态导入 `openal32.dll`（OpenAL Soft 或 Creative 的实现均可），因此运行前需
+保证 64 位 `openal32.dll` 可见。
 
 ## 通用播放器
 
