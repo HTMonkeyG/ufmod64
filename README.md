@@ -1,6 +1,10 @@
 # uFMOD 1.25.2a — x64 汇编移植
 
-把原版 32 位 uFMOD（WinMM / DirectSound / OpenAL，全部 XM 效果）移植到 **Windows x64 + MASM64（ML64）**。
+把原版 32 位 uFMOD（WinMM / DirectSound / OpenAL，全部 XM 效果）移植到 x64：
+
+- **Windows x64**：MASM64（ML64）、NASM、FASM，驱动为 WinMM / DirectSound / OpenAL。
+- **Linux x86-64**：NASM、FASM（ELF64，System V ABI），驱动为 OSS / ALSA / OpenAL。
+
 原有的 `ufmodlib/` 32 位源码保持原样，本目录是独立的 x64 版本。
 
 ## 产物
@@ -12,6 +16,7 @@
 | `oalufmod64.dll` | OpenAL 驱动，导出 `uFMOD_OALPlaySong` + 通用 `uFMOD_*` |
 | `ufmod64.lib` / `dsufmod64.lib` / `oalufmod64.lib` | 对应的 x64 导入库（链接 DLL 用） |
 | `*_static.lib` | **静态库**（包含代码，可直接链入 EXE） |
+| `dist/linux/` | Linux x64 的 NASM/FASM 对象、静态库与测试程序 |
 | `src/` | 完整 x64 汇编源码 |
 | `test/` | 测试宿主、通用播放器源码与已编译的 EXE |
 
@@ -33,6 +38,8 @@ OpenAL:       uFMOD_OALPlaySong + 上面除 PlaySong 外的 8 个通用导出
 build.bat          :: MASM 版本：生成 DLL、导入库和静态库
 build_nasm.bat     :: NASM 版本：输出到 dist\nasm（需要 nasm.exe，见下）
 build_fasm.bat     :: FASM 版本：输出到 dist\fasm（需要 FASM，见下）
+build_linux.sh     :: Linux x64（在 WSL/Linux 中运行）：NASM/FASM 的 OSS/ALSA/OpenAL
+run_tests_linux.sh :: Linux 测试（ALSA null / OpenAL null，OSS 自动跳过）
 build_tests.bat    :: 生成 test\*.exe（需要 cl.exe、rc.exe）
 run_tests.bat      :: 跑一遍 MASM 版本功能测试（会实际播放 mini.xm）
 run_tests_nasm.bat :: 跑一遍 NASM 版本功能测试
@@ -96,6 +103,94 @@ run_tests_fasm.bat
 脚本会自动通过 `vswhere.exe` 定位 Visual Studio，并通过注册表
 `HKLM\SOFTWARE\Microsoft\Windows Kits\Installed Roots` 定位 Windows SDK；
 即使 VS/SDK 不在默认盘符（本机在 `H:`）也能工作。
+
+## Linux x64
+
+Linux 版使用 ELF64 对象 + System V ABI，公共混音核心与 Windows 版相同，
+平台层在 `src/linux/`。驱动按原版 Linux uFMOD 的做法提供 **OSS / ALSA / OpenAL**
+三种变体。
+
+### 构建（在 WSL 或原生 Linux 中）
+
+依赖：
+
+```sh
+sudo apt install nasm gcc binutils libasound2-dev libopenal-dev
+# 可选：FASM（sudo apt install fasm，或把 Linux 版 fasm 放进 PATH / 设置 FASM=...）
+```
+
+```sh
+bash build_linux.sh
+bash run_tests_linux.sh [song.xm] [seconds]
+```
+
+产物：
+
+```
+dist/linux/nasm/   oss.o alsa.o oal.o
+                   libufmod_oss.a libufmod_alsa.a libufmod_oal.a
+                   play_alsa_nasm play_oal_nasm play_oss_nasm
+dist/linux/fasm/   同上（*_fasm）
+```
+
+测试默认用 ALSA 的 `null` PCM 和 OpenAL Soft 的 null 后端；OSS 需要 `/dev/dsp`
+（WSL 没有，脚本会自动跳过运行，但对象/静态库仍会构建）。构建目录默认是
+`/tmp/ufmod-linux-build`，可用 `UFMOD_LINUX_BUILD` / `UFMOD_LINUX_DIST` 覆盖。
+
+### 链接
+
+```sh
+# ALSA
+gcc -no-pie myplayer.c libufmod_alsa.a -lasound -lpthread -lm
+# OpenAL
+gcc -no-pie myplayer.c libufmod_oal.a -lopenal -lpthread -lm
+# OSS
+gcc -no-pie myplayer.c libufmod_oss.a -lpthread
+```
+
+`-no-pie` 是必须的：混音器的效果跳转表使用 64 位绝对地址（与 Windows 对象同理）。
+
+### API
+
+```c
+/* OSS */
+int uFMOD_PlaySong(void *lpXM, void *param, int fdwSong);
+/* ALSA：第 4 个参数是 PCM 设备名，如 "default"、"hw:0,0"；测试用 "null" */
+int uFMOD_ALSAPlaySong(void *lpXM, void *param, int fdwSong, const char *pszPCM_dev);
+/* OpenAL：第 4 个参数是调用方创建的 source 名 */
+int uFMOD_OALPlaySong(void *lpXM, void *param, int fdwSong, unsigned source);
+```
+
+其余 `uFMOD_Jump2Pattern` / `Pause` / `Resume` / `GetTime` / `GetStats` /
+`GetRowOrder` / `GetTitle` / `SetVolume` 与原版一致。`PlaySong` **成功返回非零，
+失败返回 0**；停止用 `uFMOD_*PlaySong(0, 0, 0[, 0])`。
+
+Linux 版只支持 `XM_MEMORY` / `XM_FILE`（不含 Windows 资源加载），
+字符串为 ANSI，混音率 48000 Hz。
+
+### 实现说明
+
+- 平台层用系统调用完成文件 I/O（open/read/lseek/close）和内存分配
+  （mmap 的小型堆）；不依赖 libc 的文件/堆 API。
+- 混音线程用 **pthread**（`pthread_create`/`pthread_join`）而不是原版 32 位
+  Linux 的 `clone()`。原版用 clone 避免 libc 依赖；x64 版已经链接 ALSA/OpenAL
+  （它们本身依赖 libc/pthread），使用 pthread 可以让混音线程拥有正确的 TLS，
+  OpenAL 的 “current context” 才能在新线程中生效。
+- OpenAL：`PlaySong` 记住调用方当前的 context，混音线程启动时
+  `alcMakeContextCurrent` 恢复它；Windows 版不需要这一步（线程模型不同）。
+- ALSA：线程优先用 `snd_pcm_avail_update` 判断可用块；若设备报告 0（例如
+  `null` 插件不推进时钟），仍尝试一次 `snd_pcm_writei`，由 writei 的阻塞行为
+  在真实设备上提供正确的节拍。`null` 下测试会明显快于实时，这是预期现象。
+- 原版 Linux 的 `clone` 线程栈/`thread_top` 已不再使用；不再需要 64 KB 静态栈。
+
+### Linux 已验证
+
+- NASM 与 FASM 的 OSS/ALSA/OpenAL 三种对象都成功汇编、链接
+- ALSA（`null` 设备）与 OpenAL（OpenAL Soft null 后端）实际混音：
+  `GetTitle`/`GetTime`/`GetStats`/`GetRowOrder` 正常变化
+- `Pause`/`Resume` 期间 `GetTime` 冻结/恢复
+- 停止后再次 `PlaySong`（replay）正常，堆和线程重建
+- OSS 因 WSL 无 `/dev/dsp` 只验证构建/链接
 
 ## C 调用示例
 
@@ -183,6 +278,7 @@ cl myplayer.c dsufmod64_static.lib dsound.lib ole32.lib user32.lib
 
 - WinMM：文件、内存、RCDATA 资源三种加载方式均可播放
 - DirectSound：创建 48 kHz/16-bit 立体声次缓冲后正常播放
+- OpenAL：传入调用方创建的 source 后正常播放（OpenAL Soft 的 null 后端验证）
 - `GetTitle` / `GetTime` / `GetStats` / `GetRowOrder` 数值正常变化
 - `Pause`/`Resume`：暂停期间 `GetTime` 冻结
 - `Jump2Pattern` 跳转正常
@@ -222,8 +318,10 @@ cl myplayer.c dsufmod64_static.lib dsound.lib ole32.lib user32.lib
 
 - 当前只配置了 **48000 Hz、ANSI 字符串、STRONG 音量斜坡**；原版的
   22050/44100 Hz、Unicode 构建尚未接线（改 `masm64.asm` 顶部常量即可）。
-- **OpenAL 未移植**。
-- PBASIC / EBASIC / VB6 / BlitzMax 等非 C 包装未移植；只提供 C ABI 的 DLL。
+- Linux 版混音线程用 pthread（原版 32 位 Linux 用 clone），原因见 Linux 章节。
+- Linux 版不支持资源加载（`XM_RESOURCE`），只支持 `XM_MEMORY` / `XM_FILE`。
+- Linux 版 `PlaySong` 成功返回非零、失败返回 0。
+- PBASIC / EBASIC / VB6 / BlitzMax 等非 C 包装未移植；只提供 C ABI 的 DLL/对象。
 - DirectSound 的 `uFMOD_DSPlaySong` 成功时返回 **1**（文档要求“正数”）。
   32 位原版返回 `&hWaveOut` 指针，但在 x64 下指针低 32 位可能为负，不能作为
   `int` 返回值使用。失败仍返回 `-1`。
