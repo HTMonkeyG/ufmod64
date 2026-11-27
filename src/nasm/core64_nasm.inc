@@ -1,5 +1,5 @@
 ; ------------------------------------------------------------------
-; Generated from src/core_mixer64.inc by tools/masm2nasm.py -- do not edit by hand.
+; Generated from src/core_mixer64.inc by tools/masm2nasm.py (nasm) -- do not edit.
 ; ------------------------------------------------------------------
 ; CORE_MIXER64.INC
 ; ----------------
@@ -763,7 +763,7 @@ SetBPM_Ret:
     ret
 
 ; ------------------------------------------------------------------
-; Generated from src/core_loader64.inc by tools/masm2nasm.py -- do not edit by hand.
+; Generated from src/core_loader64.inc by tools/masm2nasm.py (nasm) -- do not edit.
 ; ------------------------------------------------------------------
 ; CORE_LOADER64.INC
 ; -----------------
@@ -1296,7 +1296,7 @@ loadxm_R:
     ret
 
 ; ------------------------------------------------------------------
-; Generated from src/core_note64.inc by tools/masm2nasm.py -- do not edit by hand.
+; Generated from src/core_note64.inc by tools/masm2nasm.py (nasm) -- do not edit.
 ; ------------------------------------------------------------------
 ; CORE_NOTE64.INC
 ; ---------------
@@ -2407,7 +2407,7 @@ S2_C14:
 %endif
 
 ; ------------------------------------------------------------------
-; Generated from src/core_eff64.inc by tools/masm2nasm.py -- do not edit by hand.
+; Generated from src/core_eff64.inc by tools/masm2nasm.py (nasm) -- do not edit.
 ; ------------------------------------------------------------------
 ; CORE_EFF64.INC
 ; --------------
@@ -3113,12 +3113,12 @@ DoFlags:
 ; RSI = cptr+2
 ; [rsp+8]  = sptr                (pushed by caller)
 ; [rsp+16] = iptr (if enabled)   (pushed by caller)
-%if INSTRUMENTVIBRATO_ON
-flags_sptr EQU 24
-flags_iptr EQU 32
-%else
-flags_sptr EQU 16
-%endif
+; The caller pushes two qwords (sptr, iptr) when instrument vibrato is
+; enabled, otherwise one (sptr).  Use a single expression instead of
+; if/else: FASM processes EQU directives in both branches and takes the
+; last definition, which would make flags_sptr always 16.
+flags_sptr EQU 16 + 8*INSTRUMENTVIBRATO_ON
+flags_iptr EQU 24 + 8*INSTRUMENTVIBRATO_ON
     mov  rbx, rsi
     push rsi
     push rdi

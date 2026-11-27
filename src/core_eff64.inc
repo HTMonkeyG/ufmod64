@@ -702,12 +702,12 @@ DoFlags:
 ; RSI = cptr+2
 ; [rsp+8]  = sptr                (pushed by caller)
 ; [rsp+16] = iptr (if enabled)   (pushed by caller)
-IF INSTRUMENTVIBRATO_ON
-flags_sptr EQU 24
-flags_iptr EQU 32
-ELSE
-flags_sptr EQU 16
-ENDIF
+; The caller pushes two qwords (sptr, iptr) when instrument vibrato is
+; enabled, otherwise one (sptr).  Use a single expression instead of
+; if/else: FASM processes EQU directives in both branches and takes the
+; last definition, which would make flags_sptr always 16.
+flags_sptr EQU 16 + 8*INSTRUMENTVIBRATO_ON
+flags_iptr EQU 24 + 8*INSTRUMENTVIBRATO_ON
     mov  rbx, rsi
     push rsi
     push rdi

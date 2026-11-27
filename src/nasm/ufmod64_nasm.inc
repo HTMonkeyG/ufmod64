@@ -1,5 +1,5 @@
 ; ------------------------------------------------------------------
-; Generated from src/ufmod64.asm by tools/masm2nasm.py -- do not edit by hand.
+; Generated from src/ufmod64.asm by tools/masm2nasm.py (nasm) -- do not edit.
 ; ------------------------------------------------------------------
 ; UFMOD64.ASM
 ; -----------

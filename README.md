@@ -32,9 +32,11 @@ OpenAL:       uFMOD_OALPlaySong + 上面除 PlaySong 外的 8 个通用导出
 ```bat
 build.bat          :: MASM 版本：生成 DLL、导入库和静态库
 build_nasm.bat     :: NASM 版本：输出到 dist\nasm（需要 nasm.exe，见下）
+build_fasm.bat     :: FASM 版本：输出到 dist\fasm（需要 FASM，见下）
 build_tests.bat    :: 生成 test\*.exe（需要 cl.exe、rc.exe）
 run_tests.bat      :: 跑一遍 MASM 版本功能测试（会实际播放 mini.xm）
 run_tests_nasm.bat :: 跑一遍 NASM 版本功能测试
+run_tests_fasm.bat :: 跑一遍 FASM 版本功能测试
 ```
 
 ### NASM 构建
@@ -67,6 +69,25 @@ python tools\masm2nasm.py --out src\nasm\ufmod64_nasm.inc src\ufmod64.asm
 ```
 
 本项目用 NASM 2.16.03 验证。
+
+### FASM 构建
+
+```bat
+set UF_FASM=C:\path\to\FASM.EXE
+build_fasm.bat
+run_tests_fasm.bat
+```
+
+产物在 `dist\fasm\`（DLL、导入库、静态库、原始 COFF 对象）。FASM 版公共源码由
+`tools\masm2nasm.py --dialect fasm` 生成，已提交在 `src\fasm\`：
+
+- `IF/ENDIF` → `if/end if`、`PUBLIC` → `public`
+- 去掉 `PTR`、`st(0)` → `st0`
+- `lea reg, symbol` → `lea reg, [symbol]`（FASM 的 LEA 必须带方括号）
+
+已验证 FASM 1.73.35。注意 FASM 会处理 `if/else` **两个分支**里的同名 `EQU`
+（后定义者胜出），因此 `DoFlags` 的 `flags_sptr`/`flags_iptr` 用了单一表达式
+`16 + 8*INSTRUMENTVIBRATO_ON`，而不是 if/else 定义。
 
 > **中文路径说明**：`ml64.exe` 在某些系统上无法打开非 ASCII 路径。`build.bat`
 > 会自动把源码复制到 `%TEMP%\ufmod-x64-build`（ASCII 路径）里汇编/链接，再把
